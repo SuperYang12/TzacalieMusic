@@ -1,4 +1,6 @@
 *.iml
+/.env
+/scripts/mongo-migration/__pycache__/
 .gradle
 /local.properties
 /.idea/caches
