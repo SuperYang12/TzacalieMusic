@@ -168,7 +168,12 @@ internal class CloudLibraryStore(
         }
 
     private suspend fun PooledConnection.write(table: String, definition: CloudTable, row: JsonObject) {
-        val values = definition.columns.associateWith(row::getValue) + definition.defaults
+        val localDefaults = if (table == "playback_event") {
+            definition.defaults + ("deviceId" to JsonPrimitive("mongo"))
+        } else {
+            definition.defaults
+        }
+        val values = definition.columns.associateWith(row::getValue) + localDefaults
         val mutableColumns = definition.columns - definition.key.toSet()
         val update = mutableColumns.joinToString { "${quote(it)} = excluded.${quote(it)}" }
         val conflict = if (update.isEmpty()) "DO NOTHING" else "DO UPDATE SET $update"
@@ -193,10 +198,6 @@ internal class CloudLibraryStore(
             }
             "playback_event" -> {
                 val id = localId(table, "eventId", row.getValue("syncId"))
-                execute(
-                    "UPDATE playback_event SET deviceId = 'mongo' WHERE eventId = ? AND deviceId IS NULL",
-                    listOf(id),
-                )
                 execute("DELETE FROM event_artist WHERE eventId = ?", listOf(id))
                 for (artist in row.getValue("artists").jsonArray) {
                     execute(

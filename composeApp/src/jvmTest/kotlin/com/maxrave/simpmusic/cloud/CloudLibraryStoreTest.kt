@@ -7,6 +7,8 @@ import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.maxrave.data.db.Converters
 import com.maxrave.data.db.MusicDatabase
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -50,6 +52,15 @@ class CloudLibraryStoreTest {
             assertEquals("85", after.getValue(targetKey).getValue("listenedSecond").toString())
             assertEquals("80", baseline.tables.getValue("playback_event").getValue(targetKey).getValue("listenedSecond").toString())
             assertEquals("""["source-artist"]""", after.getValue(sourceKey).getValue("artists").toString())
+
+            val editedTarget = JsonObject(after.getValue(targetKey) + ("listenedSecond" to JsonPrimitive(87)))
+            targetStore.apply(local, CloudState("next", mapOf("playback_event" to (after + (targetKey to editedTarget)))))
+            target.useWriterConnection { connection ->
+                connection.usePrepared("SELECT deviceId FROM playback_event WHERE syncId = 'target-event'") {
+                    check(it.step())
+                    assertEquals(true, it.isNull(0))
+                }
+            }
         } finally {
             source.close()
             target.close()
