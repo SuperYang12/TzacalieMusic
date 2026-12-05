@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -46,6 +47,7 @@ import com.maxrave.simpmusic.utils.ComposeResUtils
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.utils.awaitInitialFrame
 import com.maxrave.simpmusic.viewModel.SharedViewModel
+import com.maxrave.simpmusic.viewModel.UIEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -94,6 +96,18 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         startMusicService()
         if (initialFrameShown) refreshBackgroundWork()
+    }
+
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent,
+    ): Boolean {
+        // The focused view gets the event before the activity's default key handler.
+        if (keyCode == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers() && currentFocus?.onCheckIsTextEditor() != true) {
+            if (event.repeatCount == 0) viewModel.onUIEvent(UIEvent.PlayPause)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun refreshBackgroundWork() {

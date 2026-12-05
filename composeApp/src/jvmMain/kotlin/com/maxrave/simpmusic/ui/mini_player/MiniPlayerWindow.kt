@@ -97,7 +97,7 @@ fun MiniPlayerWindow(
         state = windowState,
         onKeyEvent = { keyEvent ->
             when {
-                keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Spacebar -> {
+                keyEvent.type == KeyEventType.KeyUp && keyEvent.key == Key.Spacebar -> {
                     sharedViewModel.onUIEvent(UIEvent.PlayPause)
                     true
                 }

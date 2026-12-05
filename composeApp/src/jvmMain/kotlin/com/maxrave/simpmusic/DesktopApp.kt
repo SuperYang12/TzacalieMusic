@@ -13,6 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
@@ -50,6 +54,7 @@ import com.maxrave.simpmusic.utils.NetworkFirstInterceptor
 import com.maxrave.simpmusic.utils.VersionManager
 import com.maxrave.simpmusic.utils.awaitInitialFrame
 import com.maxrave.simpmusic.viewModel.SharedViewModel
+import com.maxrave.simpmusic.viewModel.UIEvent
 import com.maxrave.simpmusic.viewModel.changeLanguageNative
 import dev.nucleusframework.composenativetray.tray.api.Tray
 import dev.nucleusframework.core.runtime.SingleInstanceManager
@@ -92,6 +97,7 @@ import simpmusic.composeapp.generated.resources.quit_app
 import simpmusic.composeapp.generated.resources.time_out_check_internet_connection_or_change_piped_instance_in_settings
 import java.awt.Canvas
 import java.awt.Container
+import java.awt.KeyboardFocusManager
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.WindowAdapter
@@ -379,6 +385,18 @@ fun runDesktopApp(args: Array<String> = emptyArray()) {
             icon = painterResource(Res.drawable.circle_app_icon),
             state = windowState,
             visible = isVisible,
+            onKeyEvent = { event ->
+                // Text fields can handle the typed character separately from the key release.
+                if (event.key == Key.Spacebar && event.type == KeyEventType.KeyUp &&
+                    !event.isAltPressed && !event.isCtrlPressed && !event.isMetaPressed && !event.isShiftPressed &&
+                    KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner?.inputMethodRequests == null
+                ) {
+                    sharedViewModel.onUIEvent(UIEvent.PlayPause)
+                    true
+                } else {
+                    false
+                }
+            },
             // F11 toggles full screen; Esc leaves it, and only then is the key taken.
             onPreviewKeyEvent = { event ->
                 when {
