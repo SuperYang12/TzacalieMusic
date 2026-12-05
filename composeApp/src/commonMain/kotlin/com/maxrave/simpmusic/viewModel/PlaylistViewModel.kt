@@ -179,13 +179,13 @@ class PlaylistViewModel(
     }
 
     private fun resetData() {
+        _uiState.value = Loading
         continuationJob?.cancel()
         fullShuffleJob?.cancel()
         completeOnlineTracks = false
         _continuation.value = null
         _tracks.value = emptyList()
         _tracksListState.value = ListState.IDLE
-        _uiState.value = Loading
         _playlistEntity.value = null
         _downloadedList.value = emptyList()
         _listColors.value = emptyList()
@@ -295,7 +295,7 @@ class PlaylistViewModel(
         playlistId: String,
         continuation: String?,
     ) {
-        if (continuationJob?.isActive == true) return
+        if (continuationJob?.isActive == true && tracksListState.value == ListState.PAGINATING) return
         continuationJob = viewModelScope.launch {
             if (continuation.isNullOrEmpty()) {
                 _tracksListState.value = ListState.PAGINATION_EXHAUST
