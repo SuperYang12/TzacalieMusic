@@ -1481,16 +1481,20 @@ fun LocalPlaylistScreen(
     if (showSelectionAddToPlaylist) {
         val selectedIds = selectionState.selected.map { it.selectedVideoId() }.distinct()
         val localPlaylists by selectionViewModel.listLocalPlaylist.collectAsStateWithLifecycle()
+        val youTubePlaylists by selectionViewModel.listYouTubePlaylist.collectAsStateWithLifecycle()
         AddToPlaylistModalBottomSheet(
             isBottomSheetVisible = true,
             listLocalPlaylist = localPlaylists,
-            listYouTubePlaylist = emptyList(),
+            listYouTubePlaylist = youTubePlaylists,
             onDismiss = { showSelectionAddToPlaylist = false },
             onClick = { playlist ->
                 selectionViewModel.addToPlaylist(playlist.id, selectedIds)
                 selectionState.exit()
             },
-            onYTPlaylistClick = {},
+            onYTPlaylistClick = { playlist ->
+                selectionViewModel.addToYouTubePlaylist(playlist.browseId, selectedIds)
+                selectionState.exit()
+            },
         )
     }
     if (itemBottomSheetShow && currentItem != null) {

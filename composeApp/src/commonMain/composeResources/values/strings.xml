@@ -99,6 +99,9 @@
     <string name="edit_thumbnail">Edit thumbnail</string>
     <string name="delete_playlist">Delete playlist</string>
     <string name="add_to_a_playlist">Add to a playlist</string>
+    <string name="add_to_last_playlist">Add to %1$s</string>
+    <string name="choose_another_playlist">Choose another playlist</string>
+    <string name="no_youtube_playlists_available">No YouTube Music playlists available</string>
     <string name="share">Share</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>

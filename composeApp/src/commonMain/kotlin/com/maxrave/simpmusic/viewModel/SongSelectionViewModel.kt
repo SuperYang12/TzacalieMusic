@@ -4,21 +4,28 @@ import androidx.lifecycle.viewModelScope
 import com.maxrave.domain.data.entities.DownloadState
 import com.maxrave.domain.data.entities.LocalPlaylistEntity
 import com.maxrave.domain.data.entities.SongEntity
+import com.maxrave.domain.data.model.searchResult.playlists.PlaylistsResult
+import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.handler.DownloadHandler
 import com.maxrave.domain.repository.LocalPlaylistRepository
+import com.maxrave.domain.repository.PlaylistRepository
 import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.utils.collectResource
 import com.maxrave.domain.utils.toTrack
+import com.maxrave.simpmusic.utils.LAST_PLAYLIST_DESTINATION
+import com.maxrave.simpmusic.utils.playlistDestinationKey
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.koin.core.component.inject
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.added_to_playlist
 import simpmusic.composeapp.generated.resources.added_to_queue
+import simpmusic.composeapp.generated.resources.added_to_youtube_playlist
 import simpmusic.composeapp.generated.resources.delete_song_from_playlist
 import simpmusic.composeapp.generated.resources.downloading
 import simpmusic.composeapp.generated.resources.error
@@ -37,6 +44,8 @@ import simpmusic.composeapp.generated.resources.removed_from_YouTube_playlist
 class SongSelectionViewModel(
     private val songRepository: SongRepository,
     private val localPlaylistRepository: LocalPlaylistRepository,
+    playlistRepository: PlaylistRepository,
+    private val dataStoreManager: DataStoreManager,
 ) : BaseViewModel() {
     private val downloadUtils: DownloadHandler by inject()
 
@@ -44,6 +53,12 @@ class SongSelectionViewModel(
         localPlaylistRepository
             .getAllLocalPlaylists()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listYouTubePlaylist: StateFlow<List<PlaylistsResult>> =
+        playlistRepository
+            .getLibraryPlaylist()
+            .map { playlists -> playlists.orEmpty().filterNot { it.browseId == "VLLM" } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
 
     /**
      * Each call inserts right after the current track, so playing them in order would leave the
@@ -135,10 +150,33 @@ class SongSelectionViewModel(
                         onError = { },
                     )
             }
+            if (added > 0) {
+                dataStoreManager.putString(LAST_PLAYLIST_DESTINATION, playlistDestinationKey(playlistId))
+            }
             // One toast for the batch: 25 songs would otherwise stack 25 toasts.
             makeToast(
                 if (added > 0) getString(Res.string.added_to_playlist) else getString(Res.string.error),
             )
+        }
+    }
+
+    fun addToYouTubePlaylist(
+        browseId: String,
+        videoIds: List<String>,
+    ) {
+        viewModelScope.launch {
+            var added = 0
+            val songs = videoIds.distinct()
+            for (videoId in songs) {
+                localPlaylistRepository
+                    .addYouTubePlaylistItem(browseId, videoId)
+                    .collectResource(onSuccess = { added++ })
+            }
+            if (added > 0) {
+                dataStoreManager.putString(LAST_PLAYLIST_DESTINATION, playlistDestinationKey(browseId))
+                makeToast(getString(Res.string.added_to_youtube_playlist))
+            }
+            if (added < songs.size) makeToast(getString(Res.string.error))
         }
     }
 

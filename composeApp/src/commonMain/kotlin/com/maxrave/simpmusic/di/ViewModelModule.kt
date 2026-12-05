@@ -65,6 +65,8 @@ val viewModelModule =
             SongSelectionViewModel(
                 get(),
                 get(),
+                get(),
+                get(),
             )
         }
         // Only one of these resolves on a given platform: Desktop binds the host repository, Android the

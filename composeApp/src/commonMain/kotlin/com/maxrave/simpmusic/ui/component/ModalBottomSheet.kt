@@ -206,6 +206,8 @@ import com.maxrave.simpmusic.ui.theme.LocalSheetOverDarkScreen
 import com.maxrave.simpmusic.ui.theme.SheetTheme
 import com.maxrave.simpmusic.ui.theme.seed
 import com.maxrave.simpmusic.ui.theme.typo
+import com.maxrave.simpmusic.utils.LAST_PLAYLIST_DESTINATION
+import com.maxrave.simpmusic.utils.playlistDestinationKey
 import com.maxrave.simpmusic.viewModel.NowPlayingBottomSheetUIEvent
 import com.maxrave.simpmusic.viewModel.NowPlayingBottomSheetViewModel
 import com.maxrave.simpmusic.viewModel.SharedViewModel
@@ -225,6 +227,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.add_lyrics
 import simpmusic.composeapp.generated.resources.add_to_a_playlist
+import simpmusic.composeapp.generated.resources.add_to_last_playlist
+import simpmusic.composeapp.generated.resources.choose_another_playlist
 import simpmusic.composeapp.generated.resources.add_to_queue
 import simpmusic.composeapp.generated.resources.add_to_queue_disabled_endless
 import simpmusic.composeapp.generated.resources.add_to_queue_disabled_radio
@@ -280,6 +284,7 @@ import simpmusic.composeapp.generated.resources.delete_lyrics_confirm
 import simpmusic.composeapp.generated.resources.no_album
 import simpmusic.composeapp.generated.resources.no_description
 import simpmusic.composeapp.generated.resources.no_playlist_found
+import simpmusic.composeapp.generated.resources.no_youtube_playlists_available
 import simpmusic.composeapp.generated.resources.no_results_found
 import simpmusic.composeapp.generated.resources.now_playing
 import simpmusic.composeapp.generated.resources.now_playing_upper
@@ -2776,17 +2781,31 @@ fun AddToPlaylistModalBottomSheet(
     onYTPlaylistClick: (PlaylistsResult) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val coroutineScope = rememberCoroutineScope()
-    val modelBottomSheetState =
-        rememberModalBottomSheetState(skipPartiallyExpanded = false)
-    val hideModalBottomSheet: () -> Unit =
-        {
+    if (isBottomSheetVisible) {
+        val dataStoreManager = koinInject<DataStoreManager>()
+        val lastDestination by
+            remember(dataStoreManager) { dataStoreManager.getString(LAST_PLAYLIST_DESTINATION) }.collectAsState(null)
+        val lastLocalPlaylist =
+            listLocalPlaylist.firstOrNull {
+                playlistDestinationKey(it.id) == lastDestination && it.tracks?.contains(videoId) != true
+            }
+        val lastYouTubePlaylist = listYouTubePlaylist.firstOrNull { playlistDestinationKey(it.browseId) == lastDestination }
+        val lastPlaylistTitle = lastYouTubePlaylist?.title ?: lastLocalPlaylist?.title
+        var choosingAnother by remember { mutableStateOf(false) }
+        var selectionMade by remember { mutableStateOf(false) }
+        val coroutineScope = rememberCoroutineScope()
+        val modelBottomSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+
+        fun selectPlaylist(add: () -> Unit) {
+            if (selectionMade) return
+            selectionMade = true
+            add()
             coroutineScope.launch {
                 modelBottomSheetState.hide()
                 onDismiss()
             }
         }
-    if (isBottomSheetVisible) {
+
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = modelBottomSheetState,
@@ -2821,11 +2840,41 @@ fun AddToPlaylistModalBottomSheet(
                     ) {}
                     Spacer(modifier = Modifier.height(5.dp))
 
+                    if (lastPlaylistTitle != null && !choosingAnother) {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            enabled = !selectionMade,
+                            onClick = {
+                                selectPlaylist {
+                                    if (lastYouTubePlaylist != null) {
+                                        onYTPlaylistClick(lastYouTubePlaylist)
+                                    } else if (lastLocalPlaylist != null) {
+                                        onClick(lastLocalPlaylist)
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = stringResource(Res.string.add_to_last_playlist, lastPlaylistTitle),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { choosingAnother = true }, enabled = !selectionMade) {
+                            Text(stringResource(Res.string.choose_another_playlist))
+                        }
+                        EndOfModalBottomSheet()
+                        return@Column
+                    }
+
                     var query by remember { mutableStateOf("") }
                     var isSearchFocused by remember { mutableStateOf(false) }
                     BasicTextField(
                         value = query,
-                        onValueChange = { query = it },
+                        onValueChange = {
+                            choosingAnother = true
+                            query = it
+                        },
                         singleLine = true,
                         textStyle = typo().labelSmall.copy(color = rememberSurfaceDarkColors().content),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -2878,30 +2927,34 @@ fun AddToPlaylistModalBottomSheet(
                     )
 
                     val chipRowState = rememberScrollState()
-                    var isYouTubePlaylistClicked by remember { mutableStateOf(false) }
-                    if (listYouTubePlaylist.isNotEmpty()) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .horizontalScroll(chipRowState)
-                                    .padding(horizontal = 12.dp)
-                                    .padding(vertical = 8.dp)
-                                    .background(Color.Transparent),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Chip(
-                                isAnimated = false,
-                                isSelected = !isYouTubePlaylistClicked,
-                                text = stringResource(Res.string.your_playlists),
-                                onClick = { isYouTubePlaylistClicked = false },
-                            )
-                            Chip(
-                                isAnimated = false,
-                                isSelected = isYouTubePlaylistClicked,
-                                text = stringResource(Res.string.your_youtube_playlists),
-                                onClick = { isYouTubePlaylistClicked = true },
-                            )
-                        }
+                    var isYouTubePlaylistClicked by remember { mutableStateOf(true) }
+                    Row(
+                        modifier =
+                            Modifier
+                                .horizontalScroll(chipRowState)
+                                .padding(horizontal = 12.dp)
+                                .padding(vertical = 8.dp)
+                                .background(Color.Transparent),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Chip(
+                            isAnimated = false,
+                            isSelected = isYouTubePlaylistClicked,
+                            text = stringResource(Res.string.your_youtube_playlists),
+                            onClick = {
+                                choosingAnother = true
+                                isYouTubePlaylistClicked = true
+                            },
+                        )
+                        Chip(
+                            isAnimated = false,
+                            isSelected = !isYouTubePlaylistClicked,
+                            text = stringResource(Res.string.your_playlists),
+                            onClick = {
+                                choosingAnother = true
+                                isYouTubePlaylistClicked = false
+                            },
+                        )
                     }
 
                     val keyword = query.trim()
@@ -2918,7 +2971,13 @@ fun AddToPlaylistModalBottomSheet(
                         val tabHasPlaylists =
                             if (isYouTubePlaylistClicked) listYouTubePlaylist.isNotEmpty() else listLocalPlaylist.isNotEmpty()
                         Text(
-                            text = stringResource(if (tabHasPlaylists) Res.string.no_results_found else Res.string.no_playlist_found),
+                            text = stringResource(
+                                when {
+                                    tabHasPlaylists -> Res.string.no_results_found
+                                    isYouTubePlaylistClicked -> Res.string.no_youtube_playlists_available
+                                    else -> Res.string.no_playlist_found
+                                },
+                            ),
                             style = typo().labelSmall,
                             modifier = listModifier.padding(20.dp),
                             color = rememberSurfaceDarkColors().disabled,
@@ -2933,10 +2992,9 @@ fun AddToPlaylistModalBottomSheet(
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .padding(vertical = 3.dp)
-                                                    .clickable(onClick = {
-                                                        onYTPlaylistClick(playlist)
-                                                        hideModalBottomSheet()
-                                                    }),
+                                                    .clickable(enabled = !selectionMade) {
+                                                        selectPlaylist { onYTPlaylistClick(playlist) }
+                                                    },
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -2966,10 +3024,9 @@ fun AddToPlaylistModalBottomSheet(
                                                     .fillMaxWidth()
                                                     .padding(vertical = 3.dp)
                                                     .clickable(
-                                                        enabled = playlist.tracks?.contains(videoId) != true,
+                                                        enabled = !selectionMade && playlist.tracks?.contains(videoId) != true,
                                                         onClick = {
-                                                            onClick(playlist)
-                                                            hideModalBottomSheet()
+                                                            selectPlaylist { onClick(playlist) }
                                                         },
                                                     ),
                                         ) {

@@ -22,11 +22,13 @@ import com.maxrave.domain.repository.LocalPlaylistRepository
 import com.maxrave.domain.repository.PlaylistRepository
 import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.utils.Resource
-import com.maxrave.domain.utils.collectLatestResource
+import com.maxrave.domain.utils.LocalResource
 import com.maxrave.domain.utils.isLive
 import com.maxrave.domain.utils.toTrack
 import com.maxrave.logger.LogLevel
 import com.maxrave.simpmusic.expect.shareUrl
+import com.maxrave.simpmusic.utils.LAST_PLAYLIST_DESTINATION
+import com.maxrave.simpmusic.utils.playlistDestinationKey
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -227,14 +229,16 @@ class NowPlayingBottomSheetViewModel(
                         .addYouTubePlaylistItem(
                             youtubePlaylistId = ev.browseId,
                             videoId = songUIState.videoId,
-                        ).collectLatestResource(
-                            onSuccess = {
-                                makeToast(it)
-                            },
-                            onError = {
-                                makeToast(it)
-                            },
-                        )
+                        ).collect { result ->
+                            when (result) {
+                                is LocalResource.Success -> {
+                                    dataStoreManager.putString(LAST_PLAYLIST_DESTINATION, playlistDestinationKey(ev.browseId))
+                                    makeToast(getString(Res.string.added_to_youtube_playlist))
+                                }
+                                is LocalResource.Error -> makeToast(getString(Res.string.error))
+                                is LocalResource.Loading -> Unit
+                            }
+                        }
                 }
 
                 is NowPlayingBottomSheetUIEvent.ToggleLike -> {
@@ -286,6 +290,7 @@ class NowPlayingBottomSheetViewModel(
                         return@launch
                     } else {
                         val songEntity = songRepository.getSongById(songUIState.videoId).singleOrNull() ?: return@launch
+                        var remembered = false
                         localPlaylistRepository
                             .addTrackToLocalPlaylist(
                                 id = ev.playlistId,
@@ -293,14 +298,19 @@ class NowPlayingBottomSheetViewModel(
                                 successMessage = getString(Res.string.added_to_playlist),
                                 updatedYtMessage = getString(Res.string.added_to_youtube_playlist),
                                 errorMessage = getString(Res.string.error),
-                            ).collectLatestResource(
-                                onSuccess = {
-                                    makeToast(it ?: getString(Res.string.added_to_playlist))
-                                },
-                                onError = {
-                                    makeToast(it)
-                                },
-                            )
+                            ).collect { result ->
+                                when (result) {
+                                    is LocalResource.Success -> {
+                                        if (!remembered) {
+                                            dataStoreManager.putString(LAST_PLAYLIST_DESTINATION, playlistDestinationKey(ev.playlistId))
+                                            remembered = true
+                                        }
+                                        makeToast(result.data ?: getString(Res.string.added_to_playlist))
+                                    }
+                                    is LocalResource.Error -> makeToast(result.message ?: getString(Res.string.error))
+                                    is LocalResource.Loading -> Unit
+                                }
+                            }
                     }
                 }
 
