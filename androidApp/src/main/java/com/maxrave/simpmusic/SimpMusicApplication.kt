@@ -6,7 +6,6 @@ import android.database.CursorWindow
 import android.os.Build
 import android.util.Log
 import androidx.work.Configuration
-import androidx.work.WorkManager
 import cat.ereza.customactivityoncrash.config.CaocConfig
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -50,11 +49,14 @@ import java.lang.reflect.Field
 class SimpMusicApplication :
     Application(),
     KoinComponent,
-    SingletonImageLoader.Factory {
+    SingletonImageLoader.Factory,
+    Configuration.Provider {
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val dataStoreManager: DataStoreManager by inject()
-    private lateinit var autoBackupScheduler: AutoBackupScheduler
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().setMinimumLoggingLevel(Log.INFO).build()
 
     override fun onCreate() {
         super.onCreate()
@@ -77,25 +79,12 @@ class SimpMusicApplication :
             )
             loadKoinModules(viewModelModule)
         }
-        // provide custom configuration
-        val workConfig =
-            Configuration
-                .Builder()
-                .setMinimumLoggingLevel(Log.INFO)
-                .build()
-
-        // initialize WorkManager
-        WorkManager.initialize(this, workConfig)
-
-        // Initialize and start AutoBackupScheduler
-        autoBackupScheduler = AutoBackupScheduler(this, dataStoreManager)
-        applicationScope.launch {
-            autoBackupScheduler.observeAndSchedule()
+        applicationScope.launch(Dispatchers.IO) {
+            AutoBackupScheduler(this@SimpMusicApplication, dataStoreManager).observeAndSchedule()
         }
 
-        val librarySyncScheduler = LibrarySyncScheduler(this, get<LibrarySyncPhoneRepository>())
-        applicationScope.launch {
-            librarySyncScheduler.observeAndSchedule()
+        applicationScope.launch(Dispatchers.IO) {
+            LibrarySyncScheduler(this@SimpMusicApplication, get<LibrarySyncPhoneRepository>()).observeAndSchedule()
         }
 
         CaocConfig.Builder

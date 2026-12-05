@@ -15,6 +15,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.net.toUri
@@ -43,7 +44,10 @@ import com.maxrave.simpmusic.service.rss.RssFeedNotifyWork
 import com.maxrave.simpmusic.service.test.notification.NotifyWork
 import com.maxrave.simpmusic.utils.ComposeResUtils
 import com.maxrave.simpmusic.utils.VersionManager
+import com.maxrave.simpmusic.utils.awaitInitialFrame
 import com.maxrave.simpmusic.viewModel.SharedViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.android.ext.android.inject
@@ -67,6 +71,7 @@ class MainActivity : AppCompatActivity() {
 
     private var mBound = false
     private var shouldUnbind = false
+    private var initialFrameShown = false
     private val serviceConnection =
         object : ServiceConnection {
             override fun onServiceConnected(
@@ -88,6 +93,10 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         startMusicService()
+        if (initialFrameShown) refreshBackgroundWork()
+    }
+
+    private fun refreshBackgroundWork() {
         // Every return to the screen asks; the pass itself runs at most once a day.
         viewModel.runSmartDownloadsIfDue()
         syncLibraryIfDue()
@@ -133,11 +142,9 @@ class MainActivity : AppCompatActivity() {
         unloadKoinModules(viewModelModule)
         loadKoinModules(viewModelModule)
         VersionManager.initialize()
-        checkForUpdate()
+        viewModel.checkForUpdatesAtStartup()
         if (viewModel.recreateActivity.value || viewModel.isServiceRunning) {
             viewModel.activityRecreateDone()
-        } else {
-            startMusicService()
         }
         Logger.d("MainActivity", "onCreate: ")
         val data = (intent?.data ?: intent?.getStringExtra(Intent.EXTRA_TEXT)?.toUri())?.toKmpUriOrNull()
@@ -150,51 +157,6 @@ class MainActivity : AppCompatActivity() {
                 ),
             )
         }
-        Logger.d("Italy", "Key: ${Locale.ITALY.toLanguageTag()}")
-
-        // Check if the migration has already been done or not
-        if (getString(FIRST_TIME_MIGRATION) != STATUS_DONE) {
-            Logger.d("Locale Key", "onCreate: ${Locale.getDefault().toLanguageTag()}")
-            if (SUPPORTED_LANGUAGE.codes.contains(Locale.getDefault().toLanguageTag())) {
-                Logger.d(
-                    "Contains",
-                    "onCreate: ${
-                        SUPPORTED_LANGUAGE.codes.contains(
-                            Locale.getDefault().toLanguageTag(),
-                        )
-                    }",
-                )
-                putString(SELECTED_LANGUAGE, Locale.getDefault().toLanguageTag())
-                if (SUPPORTED_LOCATION.items.contains(Locale.getDefault().country)) {
-                    putString("location", Locale.getDefault().country)
-                } else {
-                    putString("location", "US")
-                }
-            } else {
-                putString(SELECTED_LANGUAGE, "en-US")
-            }
-            // Fetch the selected language from wherever it was stored. In this case its SharedPref
-            getString(SELECTED_LANGUAGE)?.let {
-                Logger.d("Locale Key", "getString: $it")
-                // Set this locale using the AndroidX library that will handle the storage itself
-                val localeList = LocaleListCompat.forLanguageTags(it)
-                AppCompatDelegate.setApplicationLocales(localeList)
-                // Set the migration flag to ensure that this is executed only once
-                putString(FIRST_TIME_MIGRATION, STATUS_DONE)
-            }
-        }
-        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() !=
-            getString(
-                SELECTED_LANGUAGE,
-            )
-        ) {
-            Logger.d(
-                "Locale Key",
-                "onCreate: ${AppCompatDelegate.getApplicationLocales().toLanguageTags()}",
-            )
-            putString(SELECTED_LANGUAGE, AppCompatDelegate.getApplicationLocales().toLanguageTags())
-        }
-
         enableEdgeToEdge(
             navigationBarStyle =
                 SystemBarStyle.dark(
@@ -205,7 +167,43 @@ class MainActivity : AppCompatActivity() {
                     scrim = Color.Transparent.toArgb(),
                 ),
         )
-        viewModel.checkIsRestoring()
+        if (!BuildConfig.DEBUG) viewModel.checkOfficialBuild(packageName, signingCertSha256())
+        setContent {
+            App(viewModel)
+            LaunchedEffect(Unit) {
+                awaitInitialFrame()
+                initialFrameShown = true
+                refreshBackgroundWork()
+                viewModel.checkIsRestoring()
+                launch(Dispatchers.IO) { scheduleNotifications() }
+                migrateLocalePreferences()
+                viewModel.getLocation()
+                requestNotificationPermission()
+            }
+        }
+    }
+
+    private suspend fun migrateLocalePreferences() {
+        if (dataStoreManager.getString(FIRST_TIME_MIGRATION).first() != STATUS_DONE) {
+            val locale = Locale.getDefault()
+            val tag = locale.toLanguageTag()
+            val language = if (tag in SUPPORTED_LANGUAGE.codes) tag else "en-US"
+            if (tag in SUPPORTED_LANGUAGE.codes) {
+                dataStoreManager.putString("location", locale.country.takeIf { it in SUPPORTED_LOCATION.items } ?: "US")
+            }
+            dataStoreManager.putString(SELECTED_LANGUAGE, language)
+            dataStoreManager.putString(FIRST_TIME_MIGRATION, STATUS_DONE)
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(language))
+            return
+        }
+        val language = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        if (language != dataStoreManager.getString(SELECTED_LANGUAGE).first()) {
+            dataStoreManager.putString(SELECTED_LANGUAGE, language)
+        }
+    }
+
+    private suspend fun scheduleNotifications() {
+        val workManager = WorkManager.getInstance(this)
         val request =
             PeriodicWorkRequestBuilder<NotifyWork>(
                 12L,
@@ -217,62 +215,50 @@ class MainActivity : AppCompatActivity() {
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build(),
                 ).build()
-        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+        workManager.enqueueUniquePeriodicWork(
             "Artist Worker",
             ExistingPeriodicWorkPolicy.KEEP,
             request,
         )
-        lifecycleScope.launch {
-            dataStoreManager.blogNotificationEnabled.collect { enabled ->
-                if (enabled == DataStoreManager.TRUE) {
-                    val rssRequest =
-                        PeriodicWorkRequestBuilder<RssFeedNotifyWork>(
-                            24L,
-                            TimeUnit.HOURS,
-                        ).addTag("Blog RSS Worker")
-                            .setConstraints(
-                                Constraints
-                                    .Builder()
-                                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                                    .build(),
-                            ).build()
-                    WorkManager.getInstance(this@MainActivity).enqueueUniquePeriodicWork(
-                        "Blog RSS Worker",
-                        ExistingPeriodicWorkPolicy.KEEP,
-                        rssRequest,
-                    )
-                } else {
-                    WorkManager.getInstance(this@MainActivity).cancelUniqueWork("Blog RSS Worker")
-                }
+        dataStoreManager.blogNotificationEnabled.collect { enabled ->
+            if (enabled == DataStoreManager.TRUE) {
+                val rssRequest =
+                    PeriodicWorkRequestBuilder<RssFeedNotifyWork>(
+                        24L,
+                        TimeUnit.HOURS,
+                    ).addTag("Blog RSS Worker")
+                        .setConstraints(
+                            Constraints
+                                .Builder()
+                                .setRequiredNetworkType(NetworkType.CONNECTED)
+                                .build(),
+                        ).build()
+                workManager.enqueueUniquePeriodicWork(
+                    "Blog RSS Worker",
+                    ExistingPeriodicWorkPolicy.KEEP,
+                    rssRequest,
+                )
+            } else {
+                workManager.cancelUniqueWork("Blog RSS Worker")
             }
         }
+    }
 
-        if (!EasyPermissions.hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val doNotAsk = getString("notification_permission_do_not_ask")
-                if (doNotAsk != "true") {
-                    val wasAsked = getString("notification_permission_asked")
-                    if (wasAsked != "true") {
-                        // First time: request system permission
-                        EasyPermissions.requestPermissions(
-                            this,
-                            runBlocking { ComposeResUtils.getResString(ComposeResUtils.StringType.NOTIFICATION_REQUEST) },
-                            1,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        )
-                        putString("notification_permission_asked", "true")
-                    } else {
-                        // Already asked before: show custom dialog with "Don't show again"
-                        viewModel.showNotificationPermissionDialog()
-                    }
-                }
-            }
-        }
-        viewModel.getLocation()
-
-        if (!BuildConfig.DEBUG) viewModel.checkOfficialBuild(packageName, signingCertSha256())
-        setContent {
-            App(viewModel)
+    private suspend fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            EasyPermissions.hasPermissions(this, Manifest.permission.POST_NOTIFICATIONS) ||
+            dataStoreManager.getString("notification_permission_do_not_ask").first() == "true"
+        ) return
+        if (dataStoreManager.getString("notification_permission_asked").first() == "true") {
+            viewModel.showNotificationPermissionDialog()
+        } else {
+            EasyPermissions.requestPermissions(
+                this,
+                ComposeResUtils.getResString(ComposeResUtils.StringType.NOTIFICATION_REQUEST),
+                1,
+                Manifest.permission.POST_NOTIFICATIONS,
+            )
+            dataStoreManager.putString("notification_permission_asked", "true")
         }
     }
 
@@ -322,21 +308,6 @@ class MainActivity : AppCompatActivity() {
         shouldUnbind = true
         Logger.d("Service", "Service started")
     }
-
-    private fun checkForUpdate() {
-        if (viewModel.shouldCheckForUpdate()) {
-            viewModel.checkForUpdate()
-        }
-    }
-
-    private fun putString(
-        key: String,
-        value: String,
-    ) {
-        viewModel.putString(key, value)
-    }
-
-    private fun getString(key: String): String? = viewModel.getString(key)
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)

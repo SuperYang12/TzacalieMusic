@@ -118,6 +118,7 @@ import com.maxrave.simpmusic.ui.theme.parseThemeColorHex
 import com.maxrave.simpmusic.ui.theme.typo
 import com.maxrave.simpmusic.utils.LISTEN_TOGETHER_APP_PATH
 import com.maxrave.simpmusic.utils.VersionManager
+import com.maxrave.simpmusic.utils.awaitInitialFrame
 import com.maxrave.simpmusic.utils.isAppLinkAvailable
 import com.maxrave.simpmusic.utils.libraryTabOf
 import com.maxrave.simpmusic.utils.normalizedRoomCode
@@ -170,6 +171,7 @@ fun App(
         val database = koinInject<MusicDatabase>()
         val preferences = koinInject<DataStore<Preferences>>()
         LaunchedEffect(database, preferences) {
+            awaitInitialFrame()
             MongoLibraryBackup.run(database, preferences)
         }
     }

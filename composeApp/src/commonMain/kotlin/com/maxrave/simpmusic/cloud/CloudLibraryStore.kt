@@ -1,7 +1,9 @@
 package com.maxrave.simpmusic.cloud
 
 import androidx.room.PooledConnection
+import androidx.room.Transactor.SQLiteTransactionType.DEFERRED
 import androidx.room.Transactor.SQLiteTransactionType.IMMEDIATE
+import androidx.room.useReaderConnection
 import androidx.room.useWriterConnection
 import androidx.sqlite.SQLITE_DATA_FLOAT
 import androidx.sqlite.SQLITE_DATA_INTEGER
@@ -49,7 +51,7 @@ internal class CloudLibraryStore(
     private val device: String,
 ) {
     @OptIn(ExperimentalUuidApi::class)
-    suspend fun read(): Pair<CloudState, CloudTables> =
+    suspend fun read(): Pair<CloudState, CloudTables> {
         database.useWriterConnection {
             it.withTransaction(IMMEDIATE) {
                 execute("CREATE TABLE IF NOT EXISTS $STATE_TABLE (device TEXT PRIMARY KEY NOT NULL, state TEXT NOT NULL)")
@@ -67,6 +69,10 @@ internal class CloudLibraryStore(
                         }
                     }
                 }
+            }
+        }
+        return database.useReaderConnection {
+            it.withTransaction(DEFERRED) {
                 val state = usePrepared("SELECT state FROM $STATE_TABLE WHERE device = ?") { statement ->
                     statement.bindText(1, device)
                     if (statement.step()) Json.decodeFromString<CloudState>(statement.getText(0)) else CloudState()
@@ -74,6 +80,7 @@ internal class CloudLibraryStore(
                 state to snapshot()
             }
         }
+    }
 
     suspend fun apply(sent: CloudTables, remote: CloudState) {
         database.useWriterConnection {
@@ -141,6 +148,9 @@ internal class CloudLibraryStore(
             usePrepared("SELECT ${definition.columns.joinToString { quote(it) }} FROM ${quote(table)}") { statement ->
                 buildMap {
                     while (statement.step()) {
+                        // A new play or playlist can arrive after this round assigned IDs.
+                        // It will be sent in the next round once it has an ID.
+                        if ((table == "local_playlist" || table == "playback_event") && statement.isNull(0)) continue
                         val row = buildJsonObject {
                             definition.columns.forEachIndexed { index, name -> put(name, statement.value(index)) }
                             when (table) {
