@@ -52,6 +52,7 @@ import androidx.compose.material3.HorizontalDivider
 import com.maxrave.simpmusic.expect.ui.DesktopMiniPlayerClearance
 import com.maxrave.simpmusic.expect.ui.VerticalScrollBar
 import com.maxrave.simpmusic.extension.barBlurStyle
+import com.maxrave.simpmusic.ui.component.PlaylistShuffleButton
 import com.maxrave.simpmusic.ui.component.DownloadingIndicator
 import com.maxrave.simpmusic.ui.icon.Search
 import com.maxrave.simpmusic.ui.icon.Close
@@ -158,7 +159,6 @@ import com.maxrave.simpmusic.ui.icon.DownloadForOffline
 import com.maxrave.simpmusic.ui.icon.MoreVert
 import com.maxrave.simpmusic.ui.icon.Pause
 import com.maxrave.simpmusic.ui.icon.PlayArrow
-import com.maxrave.simpmusic.ui.icon.Shuffle
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.icon.Sort
 import com.maxrave.simpmusic.ui.icon.TipsAndUpdates
@@ -814,24 +814,16 @@ fun LocalPlaylistScreen(
                                                     ),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Box(
+                                                PlaylistShuffleButton(
                                                     modifier =
                                                         Modifier
                                                             .size(48.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color.White.copy(alpha = 0.12f))
-                                                            .clickable {
-                                                                viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleClick)
-                                                            },
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    Icon(
-                                                        imageVector = SimpIcons.Shuffle,
-                                                        contentDescription = "Shuffle",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(22.dp),
-                                                    )
-                                                }
+                                                            .background(Color.White.copy(alpha = 0.12f)),
+                                                    tint = Color.White,
+                                                    onShuffle = { viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleClick) },
+                                                    onShuffleWithoutRepeats = { viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleWithoutRepeats) },
+                                                )
                                                 Box(
                                                     modifier =
                                                         Modifier
@@ -1061,24 +1053,16 @@ fun LocalPlaylistScreen(
                                             ),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(
+                                        PlaylistShuffleButton(
                                             modifier =
                                                 Modifier
                                                     .size(48.dp)
                                                     .clip(CircleShape)
-                                                    .background(Color.White.copy(alpha = 0.12f))
-                                                    .clickable {
-                                                        viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleClick)
-                                                    },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                imageVector = SimpIcons.Shuffle,
-                                                contentDescription = "Shuffle",
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                        }
+                                                    .background(Color.White.copy(alpha = 0.12f)),
+                                            tint = Color.White,
+                                            onShuffle = { viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleClick) },
+                                            onShuffleWithoutRepeats = { viewModel.onUIEvent(LocalPlaylistUIEvent.ShuffleWithoutRepeats) },
+                                        )
                                         Box(
                                             modifier =
                                                 Modifier

@@ -28,6 +28,7 @@ import com.maxrave.domain.utils.toPlaylistEntity
 import com.maxrave.domain.utils.toSongEntity
 import com.maxrave.domain.utils.toTrack
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.utils.readPlaylistPages
 import com.maxrave.simpmusic.viewModel.PlaylistUIState.Error
 import com.maxrave.simpmusic.viewModel.PlaylistUIState.Loading
 import com.maxrave.simpmusic.viewModel.PlaylistUIState.Success
@@ -56,6 +57,7 @@ import simpmusic.composeapp.generated.resources.radio
 import simpmusic.composeapp.generated.resources.radio_not_available
 import simpmusic.composeapp.generated.resources.shuffle
 import simpmusic.composeapp.generated.resources.shuffle_not_available
+import simpmusic.composeapp.generated.resources.shuffle_full_load_failed
 import simpmusic.composeapp.generated.resources.synced
 import simpmusic.composeapp.generated.resources.syncing
 import simpmusic.composeapp.generated.resources.view_count
@@ -94,6 +96,10 @@ class PlaylistViewModel(
     private var playlistEntityJob: Job? = null
     private var newUpdateJob: Job? = null
     private var checkDownloadedPlaylist: Job? = null
+    private var continuationJob: Job? = null
+    private var playlistLoadJob: Job? = null
+    private var fullShuffleJob: Job? = null
+    private var completeOnlineTracks = false
 
     init {
         viewModelScope.launch {
@@ -173,6 +179,12 @@ class PlaylistViewModel(
     }
 
     private fun resetData() {
+        continuationJob?.cancel()
+        fullShuffleJob?.cancel()
+        completeOnlineTracks = false
+        _continuation.value = null
+        _tracks.value = emptyList()
+        _tracksListState.value = ListState.IDLE
         _uiState.value = Loading
         _playlistEntity.value = null
         _downloadedList.value = emptyList()
@@ -182,8 +194,9 @@ class PlaylistViewModel(
     }
 
     fun getData(id: String) {
+        playlistLoadJob?.cancel()
         resetData()
-        viewModelScope.launch {
+        playlistLoadJob = viewModelScope.launch {
             // Check radio
             if (id.isRadioPlaylistId()) {
                 playlistRepository
@@ -266,6 +279,7 @@ class PlaylistViewModel(
                                 _continuation.value = data.second
                                 if (data.second.isNullOrEmpty()) _tracksListState.value = ListState.PAGINATION_EXHAUST
                                 getPlaylistEntity(id = data.first.id, playlistBrowse = data.first)
+                                completeOnlineTracks = data.second.isNullOrEmpty()
                             }
 
                             else -> {
@@ -281,7 +295,8 @@ class PlaylistViewModel(
         playlistId: String,
         continuation: String?,
     ) {
-        viewModelScope.launch {
+        if (continuationJob?.isActive == true) return
+        continuationJob = viewModelScope.launch {
             if (continuation.isNullOrEmpty()) {
                 _tracksListState.value = ListState.PAGINATION_EXHAUST
                 return@launch
@@ -312,6 +327,7 @@ class PlaylistViewModel(
                             newList
                         }
                         if (res.second.isNullOrEmpty()) {
+                            completeOnlineTracks = res.first != null
                             _continuation.value = null
                             _tracksListState.value = ListState.PAGINATION_EXHAUST
                         } else {
@@ -464,10 +480,35 @@ class PlaylistViewModel(
         return true
     }
 
+    private suspend fun completeTracksForShuffle(data: PlaylistState): List<Track>? {
+        if (completeOnlineTracks) return tracks.value
+        val cursor = continuation.value
+        val start = if (!cursor.isNullOrEmpty()) {
+            tracks.value to cursor
+        } else {
+            val fresh = playlistRepository.getPlaylistData(data.id, getString(Res.string.view_count)).firstOrNull()?.data
+            if (fresh == null) {
+                val saved = playlistEntity.value ?: return null
+                val ids = saved.tracks.orEmpty()
+                val cached = tracks.value.associateBy { it.videoId }
+                val complete = saved.downloadState == STATE_DOWNLOADED ||
+                    (saved.trackCount > 0 && ids.size >= saved.trackCount)
+                if (saved.id != data.id || !complete || ids.any { it !in cached }
+                ) return null
+                return ids.map(cached::getValue)
+            }
+            fresh.first.tracks to fresh.second
+        }
+        return readPlaylistPages(start.first, start.second) { next ->
+            songRepository.getContinueTrack(data.id, next, fromPlaylist = true).firstOrNull()
+        }
+    }
+
     fun onUIEvent(event: PlaylistUIEvent) {
         val data = uiState.value.data ?: return
         when (event) {
             is PlaylistUIEvent.ItemClick -> {
+                fullShuffleJob?.cancel()
                 val videoId = event.videoId
                 val loadedList = tracks.value
                 val clickedSong = loadedList.first { it.videoId == videoId }
@@ -490,6 +531,7 @@ class PlaylistViewModel(
             }
 
             PlaylistUIEvent.PlayAll -> {
+                fullShuffleJob?.cancel()
                 val loadedList = tracks.value
                 if (loadedList.isEmpty()) {
                     makeToast(
@@ -516,6 +558,7 @@ class PlaylistViewModel(
             }
 
             PlaylistUIEvent.Shuffle -> {
+                fullShuffleJob?.cancel()
                 // A playlist opened offline (#2083), or a header whose Shuffle the parser cannot read, has no
                 // endpoint. YouTube's own Shuffle is the playlist plus a fixed params value, so it is built here.
                 val playlistId = data.id.removePrefix("VL")
@@ -546,6 +589,30 @@ class PlaylistViewModel(
                             // No connection (a downloaded playlist offline) falls back to the songs already here.
                             makeToast(res.message ?: getString(Res.string.shuffle_not_available))
                         }
+                    }
+                }
+            }
+
+            PlaylistUIEvent.ShuffleWithoutRepeats -> {
+                if (data.isRadio || fullShuffleJob?.isActive == true) return
+                fullShuffleJob = viewModelScope.launch {
+                    showLoadingDialog()
+                    try {
+                        val complete = completeTracksForShuffle(data)
+                        if (complete == null) {
+                            makeToast(getString(Res.string.shuffle_full_load_failed))
+                            return@launch
+                        }
+                        playPlaylistWithoutRepeats(
+                            QueueData.Data(
+                                listTracks = complete,
+                                playlistId = data.id,
+                                playlistName = queueName(data),
+                                playlistType = PlaylistType.PLAYLIST,
+                            ),
+                        )
+                    } finally {
+                        hideLoadingDialog()
                     }
                 }
             }
@@ -725,6 +792,7 @@ sealed class PlaylistUIEvent {
     data object PlayAll : PlaylistUIEvent()
 
     data object Shuffle : PlaylistUIEvent()
+    data object ShuffleWithoutRepeats : PlaylistUIEvent()
 
     data object StartRadio : PlaylistUIEvent()
 

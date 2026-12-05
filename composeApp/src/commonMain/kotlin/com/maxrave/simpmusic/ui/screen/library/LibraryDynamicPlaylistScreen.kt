@@ -72,7 +72,7 @@ import com.maxrave.simpmusic.ui.icon.Close
 import com.maxrave.simpmusic.ui.icon.Delete
 import com.maxrave.simpmusic.ui.icon.PlayCircle
 import com.maxrave.simpmusic.ui.icon.Search
-import com.maxrave.simpmusic.ui.icon.Shuffle
+import com.maxrave.simpmusic.ui.component.PlaylistShuffleButton
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.navigation.destination.list.AlbumDestination
 import com.maxrave.simpmusic.ui.navigation.destination.list.ArtistDestination
@@ -670,37 +670,47 @@ fun LibraryDynamicPlaylistScreen(
                                 viewModel.playAll(type)
                             }
                         }
-                        RippleIconButton(
-                            SimpIcons.Shuffle,
-                            Modifier.size(32.dp),
-                            true,
+                        PlaylistShuffleButton(
+                            modifier = Modifier.size(32.dp),
                             tint = MaterialTheme.colorScheme.onBackground,
-                        ) {
-                            if (type is LibraryDynamicPlaylistType.TopTracks) {
-                                val data = analyticsUIState.topTracks.data
-                                if (!data.isNullOrEmpty()) {
-                                    val shuffled = data.shuffled()
-                                    val first = shuffled.first().second
-                                    sharedViewModel.setQueueData(
-                                        QueueData.Data(
-                                            listTracks = shuffled.map { it.second }.toArrayListTrack(),
-                                            firstPlayedTrack = first.toTrack(),
-                                            playlistId = null,
-                                            playlistName = getStringBlocking(Res.string.your_top_tracks),
-                                            playlistType = PlaylistType.RADIO,
-                                            continuation = null,
-                                        ),
-                                    )
-                                    sharedViewModel.loadMediaItem(
-                                        first.toTrack(),
-                                        Config.PLAYLIST_CLICK,
-                                        0,
-                                    )
+                            onShuffle = {
+                                if (type is LibraryDynamicPlaylistType.TopTracks) {
+                                    val data = analyticsUIState.topTracks.data
+                                    if (!data.isNullOrEmpty()) {
+                                        val shuffled = data.shuffled()
+                                        val first = shuffled.first().second
+                                        sharedViewModel.setQueueData(
+                                            QueueData.Data(
+                                                listTracks = shuffled.map { it.second }.toArrayListTrack(),
+                                                firstPlayedTrack = first.toTrack(),
+                                                playlistId = null,
+                                                playlistName = getStringBlocking(Res.string.your_top_tracks),
+                                                playlistType = PlaylistType.RADIO,
+                                                continuation = null,
+                                            ),
+                                        )
+                                        sharedViewModel.loadMediaItem(
+                                            first.toTrack(),
+                                            Config.PLAYLIST_CLICK,
+                                            0,
+                                        )
+                                    }
+                                } else {
+                                    viewModel.shuffle(type)
                                 }
-                            } else {
-                                viewModel.shuffle(type)
-                            }
-                        }
+                            },
+                            onShuffleWithoutRepeats = {
+                                if (type is LibraryDynamicPlaylistType.TopTracks) {
+                                    viewModel.shuffleWithoutRepeats(
+                                        type,
+                                        topTracks = analyticsUIState.topTracks.data.orEmpty().map { it.second },
+                                        name = getStringBlocking(Res.string.your_top_tracks),
+                                    )
+                                } else {
+                                    viewModel.shuffleWithoutRepeats(type)
+                                }
+                            },
+                        )
                     }
                     Box(Modifier.padding(horizontal = 5.dp)) {
                         RippleIconButton(

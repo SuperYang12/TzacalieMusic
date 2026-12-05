@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.maxrave.common.Config
 import com.maxrave.domain.data.model.browse.album.Track
 import com.maxrave.domain.data.model.streams.YouTubeWatchEndpoint
+import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import com.maxrave.domain.mediaservice.handler.PlaylistType
 import com.maxrave.domain.mediaservice.handler.QueueData
@@ -13,11 +14,13 @@ import com.maxrave.domain.utils.Resource
 import com.maxrave.domain.utils.isRadioQueueId
 import com.maxrave.logger.LogLevel
 import com.maxrave.logger.Logger
+import com.maxrave.simpmusic.utils.shuffledWithoutRepeats
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import multiplatform.network.cmptoast.ToastDuration
@@ -25,10 +28,13 @@ import multiplatform.network.cmptoast.ToastGravity
 import multiplatform.network.cmptoast.showToast
 import org.jetbrains.compose.resources.StringResource
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import org.koin.core.component.inject
 import simpmusic.composeapp.generated.resources.Res
 import simpmusic.composeapp.generated.resources.error
+import simpmusic.composeapp.generated.resources.explicit_content_blocked
 import simpmusic.composeapp.generated.resources.loading
+import simpmusic.composeapp.generated.resources.playlist_is_empty
 
 abstract class BaseViewModel :
     ViewModel(),
@@ -139,6 +145,24 @@ abstract class BaseViewModel :
 
     fun shufflePlaylist(firstRowId: Int) {
         mediaPlayerHandler.shufflePlaylist(firstRowId)
+    }
+
+    suspend fun playPlaylistWithoutRepeats(queue: QueueData.Data) {
+        if (queue.listTracks.isEmpty()) {
+            makeToast(getString(Res.string.playlist_is_empty))
+            return
+        }
+        val allowExplicit = get<DataStoreManager>().explicitContentEnabled.first() != DataStoreManager.FALSE
+        val order = shuffledWithoutRepeats(queue.listTracks, allowExplicit)
+        val first = order.firstOrNull()
+        if (first == null) {
+            makeToast(getString(Res.string.explicit_content_blocked))
+            return
+        }
+        setQueueData(
+            queue.copy(listTracks = order, firstPlayedTrack = first, continuation = null, noRepeatShuffle = true),
+        )
+        loadMediaItem(first, Config.PLAYLIST_CLICK, 0)
     }
 
     private val playbackSongRepository: SongRepository by inject<SongRepository>()

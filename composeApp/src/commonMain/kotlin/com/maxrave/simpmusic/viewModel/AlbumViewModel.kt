@@ -245,6 +245,20 @@ class AlbumViewModel(
         loadMediaItem(shuffleList[randomIndex], Config.ALBUM_CLICK, randomIndex)
     }
 
+    fun shuffleWithoutRepeats() {
+        val album = uiState.value
+        viewModelScope.launch {
+            playPlaylistWithoutRepeats(
+                QueueData.Data(
+                    listTracks = album.listTrack,
+                    playlistId = album.browseId.removePrefix("VL"),
+                    playlistName = "${getString(Res.string.album)} \"${album.title}\"",
+                    playlistType = PlaylistType.PLAYLIST,
+                ),
+            )
+        }
+    }
+
     fun downloadFullAlbum() {
         viewModelScope.launch {
             // Insert all song to database

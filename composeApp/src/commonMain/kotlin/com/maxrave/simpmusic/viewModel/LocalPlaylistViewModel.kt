@@ -945,6 +945,28 @@ class LocalPlaylistViewModel(
                     shufflePlaylist(first.id)
                 }
             }
+
+            LocalPlaylistUIEvent.ShuffleWithoutRepeats -> {
+                if (showLoadingDialog.value.first) return
+                val playlist = uiState.value
+                viewModelScope.launch {
+                    showLoadingDialog()
+                    try {
+                        val tracks = localPlaylistRepository.getFullPlaylistTracks(playlist.id)
+                        if (uiState.value.id != playlist.id) return@launch
+                        playPlaylistWithoutRepeats(
+                            QueueData.Data(
+                                listTracks = tracks.toArrayListTrack(),
+                                playlistId = LOCAL_PLAYLIST_ID + playlist.id,
+                                playlistName = "${getString(Res.string.playlist)} \"${playlist.title}\"",
+                                playlistType = PlaylistType.LOCAL_PLAYLIST,
+                            ),
+                        )
+                    } finally {
+                        hideLoadingDialog()
+                    }
+                }
+            }
         }
     }
 
@@ -1086,6 +1108,7 @@ sealed class LocalPlaylistUIEvent {
     data object PlayClick : LocalPlaylistUIEvent()
 
     data object ShuffleClick : LocalPlaylistUIEvent()
+    data object ShuffleWithoutRepeats : LocalPlaylistUIEvent()
 }
 
 data class LocalPlaylistState(

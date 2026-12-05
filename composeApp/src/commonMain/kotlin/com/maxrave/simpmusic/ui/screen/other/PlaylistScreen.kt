@@ -88,6 +88,7 @@ import com.maxrave.simpmusic.expect.ui.DesktopMiniPlayerClearance
 import com.maxrave.simpmusic.expect.ui.VerticalScrollBar
 import com.maxrave.simpmusic.extension.barBlurStyle
 import com.maxrave.simpmusic.extension.titleMarquee
+import com.maxrave.simpmusic.ui.component.PlaylistShuffleButton
 import com.maxrave.simpmusic.ui.component.DownloadingIndicator
 import com.maxrave.domain.data.entities.DownloadState
 import com.maxrave.domain.data.model.browse.album.Track
@@ -126,7 +127,6 @@ import com.maxrave.simpmusic.ui.icon.MoreVert
 import com.maxrave.simpmusic.ui.icon.Pause
 import com.maxrave.simpmusic.ui.icon.PlayArrow
 import com.maxrave.simpmusic.ui.icon.Search
-import com.maxrave.simpmusic.ui.icon.Shuffle
 import com.maxrave.simpmusic.ui.icon.SimpIcons
 import com.maxrave.simpmusic.ui.navigation.destination.list.ArtistDestination
 import com.maxrave.simpmusic.ui.theme.ArtworkShape
@@ -656,24 +656,16 @@ fun PlaylistScreen(
                                                                 verticalAlignment = Alignment.CenterVertically,
                                                             ) {
                                                                 if (!data.isRadio) {
-                                                                    Box(
+                                                                    PlaylistShuffleButton(
                                                                         modifier =
                                                                             Modifier
                                                                                 .size(48.dp)
                                                                                 .clip(CircleShape)
-                                                                                .background(Color.White.copy(alpha = 0.12f))
-                                                                                .clickable {
-                                                                                    viewModel.onUIEvent(PlaylistUIEvent.Shuffle)
-                                                                                },
-                                                                        contentAlignment = Alignment.Center,
-                                                                    ) {
-                                                                        Icon(
-                                                                            imageVector = SimpIcons.Shuffle,
-                                                                            contentDescription = "Shuffle",
-                                                                            tint = Color.White,
-                                                                            modifier = Modifier.size(22.dp),
-                                                                        )
-                                                                    }
+                                                                                .background(Color.White.copy(alpha = 0.12f)),
+                                                                        tint = Color.White,
+                                                                        onShuffle = { viewModel.onUIEvent(PlaylistUIEvent.Shuffle) },
+                                                                        onShuffleWithoutRepeats = { viewModel.onUIEvent(PlaylistUIEvent.ShuffleWithoutRepeats) },
+                                                                    )
                                                                 }
                                                                 Box(
                                                                     modifier =
@@ -869,24 +861,16 @@ fun PlaylistScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
                                                         if (!data.isRadio) {
-                                                            Box(
+                                                            PlaylistShuffleButton(
                                                                 modifier =
                                                                     Modifier
                                                                         .size(48.dp)
                                                                         .clip(CircleShape)
-                                                                        .background(Color.White.copy(alpha = 0.12f))
-                                                                        .clickable {
-                                                                            viewModel.onUIEvent(PlaylistUIEvent.Shuffle)
-                                                                        },
-                                                                contentAlignment = Alignment.Center,
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = SimpIcons.Shuffle,
-                                                                    contentDescription = "Shuffle",
-                                                                    tint = Color.White,
-                                                                    modifier = Modifier.size(22.dp),
-                                                                )
-                                                            }
+                                                                        .background(Color.White.copy(alpha = 0.12f)),
+                                                                tint = Color.White,
+                                                                onShuffle = { viewModel.onUIEvent(PlaylistUIEvent.Shuffle) },
+                                                                onShuffleWithoutRepeats = { viewModel.onUIEvent(PlaylistUIEvent.ShuffleWithoutRepeats) },
+                                                            )
                                                         }
                                                         Box(
                                                             modifier =

@@ -379,6 +379,24 @@ class LibraryDynamicPlaylistViewModel(
         )
     }
 
+    fun shuffleWithoutRepeats(
+        type: LibraryDynamicPlaylistType,
+        topTracks: List<SongEntity>? = null,
+        name: String? = null,
+    ) {
+        val tracks = topTracks ?: getSongList(type)
+        viewModelScope.launch {
+            playPlaylistWithoutRepeats(
+                QueueData.Data(
+                    listTracks = tracks.toArrayListTrack(),
+                    playlistId = if (topTracks == null) queueId(type) else null,
+                    playlistName = name ?: playlistName(type),
+                    playlistType = PlaylistType.PLAYLIST,
+                ),
+            )
+        }
+    }
+
     companion object {
         /** Songs a monthly recap holds. The ranking underneath already stops at 100. */
         private const val MONTHLY_RECAP_LIMIT = 50

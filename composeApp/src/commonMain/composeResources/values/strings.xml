@@ -571,6 +571,8 @@
     <string name="duration">Duration</string>
     <string name="invalid_number">Invalid number</string>
     <string name="shuffle_not_available">Shuffle endpoint is not available</string>
+    <string name="shuffle_without_repeats">Shuffle without repeats</string>
+    <string name="shuffle_full_load_failed">Could not load the complete playlist. Try again when online.</string>
     <string name="radio_not_available">Radio Endpoint is not available</string>
     <string name="visitor_data_retrieved">Visitor Data Retrieved</string>
     <string name="data_sync_id_retrieved">DataSyncId retrieved</string>
