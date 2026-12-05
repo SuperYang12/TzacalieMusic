@@ -21,6 +21,7 @@ from pymongo.errors import PyMongoError
 from starlette.concurrency import run_in_threadpool
 
 from schema import LIBRARY_COLUMNS, PORTABLE_KEYS
+from shared_library import exchange
 
 
 MAX_BODY = 64 * 1024 * 1024
@@ -158,5 +159,22 @@ def pull(device: UUID, request: Request):
             cursor = mongo["sync_" + table].find({"snapshot": identity}, {"_id": 0, "data": 1})
             tables[table] = [row["data"] for row in cursor.sort("position", 1)]
         return {"tables": tables, "settings": manifest["settings"]}
+    except PyMongoError:
+        raise HTTPException(503, "Storage unavailable") from None
+
+
+@app.post("/v2/library", dependencies=[Depends(authenticate)])
+async def synchronize(request: Request):
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BODY:
+            raise HTTPException(413, "Updates too large")
+        body.extend(chunk)
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "Invalid exchange JSON") from None
+    try:
+        return await run_in_threadpool(exchange, request.app.state.database, "personal", payload)
     except PyMongoError:
         raise HTTPException(503, "Storage unavailable") from None

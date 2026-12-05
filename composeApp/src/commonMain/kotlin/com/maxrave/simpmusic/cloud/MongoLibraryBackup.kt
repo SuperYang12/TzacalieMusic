@@ -4,11 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.room.Transactor.SQLiteTransactionType.DEFERRED
 import androidx.room.useReaderConnection
-import androidx.sqlite.SQLITE_DATA_FLOAT
-import androidx.sqlite.SQLITE_DATA_INTEGER
-import androidx.sqlite.SQLITE_DATA_NULL
-import androidx.sqlite.SQLITE_DATA_TEXT
-import androidx.sqlite.SQLiteStatement
 import com.maxrave.data.db.MusicDatabase
 import com.maxrave.logger.Logger
 import com.maxrave.simpmusic.BuildKonfig
@@ -30,7 +25,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import okio.ByteString.Companion.encodeUtf8
@@ -41,6 +35,7 @@ import simpmusic.composeapp.generated.resources.Res
 private data class BackupSchema(
     val tables: Map<String, List<String>>,
     val settings: Set<String>,
+    val shared: Map<String, CloudTable>,
 )
 
 internal expect fun mongoBackupDeviceId(): String
@@ -65,12 +60,15 @@ internal object MongoLibraryBackup {
             var uploadedDigest: String? = null
             var schema: BackupSchema? = null
             var uploadUrl: String? = null
+            var exchange: CloudLibraryExchange? = null
+            val baseUrl = BuildKonfig.mongoSyncUrl.trimEnd('/')
             while (true) {
                 try {
                     val activeSchema = schema ?: Json.decodeFromString<BackupSchema>(
                         Res.readBytes("files/mongo_sync_schema.json").decodeToString(),
                     ).also { schema = it }
-                    val endpoint = uploadUrl ?: "${BuildKonfig.mongoSyncUrl.trimEnd('/')}/v1/library/${mongoBackupDeviceId()}"
+                    val device = mongoBackupDeviceId()
+                    val endpoint = uploadUrl ?: "$baseUrl/v1/library/$device"
                         .also { uploadUrl = it }
                     val body = snapshot(database, preferences.data.first(), activeSchema)
                     val digest = body.encodeUtf8().sha256().hex()
@@ -86,6 +84,10 @@ internal object MongoLibraryBackup {
                             Logger.w("MongoLibraryBackup", "Upload returned HTTP ${response.status.value}")
                         }
                     }
+                    val activeExchange = exchange ?: CloudLibraryExchange(
+                        CloudLibraryStore(database, activeSchema.shared, device), preferences, activeSchema.settings, device,
+                    ).also { exchange = it }
+                    activeExchange.synchronize(client, baseUrl, BuildKonfig.mongoSyncToken)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -127,17 +129,6 @@ internal object MongoLibraryBackup {
             })
         }.toString()
     }
-
-    private fun quote(identifier: String): String = "\"${identifier.replace("\"", "\"\"")}\""
-
-    private fun SQLiteStatement.value(index: Int): JsonElement =
-        when (getColumnType(index)) {
-            SQLITE_DATA_INTEGER -> JsonPrimitive(getLong(index))
-            SQLITE_DATA_FLOAT -> JsonPrimitive(getDouble(index))
-            SQLITE_DATA_TEXT -> JsonPrimitive(getText(index))
-            SQLITE_DATA_NULL -> JsonNull
-            else -> error("Unsupported column type in MongoDB backup schema")
-        }
 
     private fun preferenceValue(value: Any): JsonElement? =
         when (value) {

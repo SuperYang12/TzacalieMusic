@@ -9,3 +9,4 @@ _PATH = (
 _SCHEMA = json.loads(_PATH.read_text(encoding="utf-8"))
 LIBRARY_COLUMNS = _SCHEMA["tables"]
 PORTABLE_KEYS = frozenset(_SCHEMA["settings"])
+SHARED_TABLES = _SCHEMA["shared"]

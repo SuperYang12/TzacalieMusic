@@ -1,6 +1,7 @@
 package com.maxrave.simpmusic.viewModel
 
 import androidx.lifecycle.viewModelScope
+import com.maxrave.data.db.MusicDatabase
 import com.maxrave.domain.data.entities.AlbumEntity
 import com.maxrave.domain.data.entities.ArtistEntity
 import com.maxrave.domain.data.entities.SongEntity
@@ -17,6 +18,7 @@ import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.utils.LocalResource
 import com.maxrave.domain.utils.Resource
+import com.maxrave.simpmusic.cloud.MongoLibraryBackup
 import com.maxrave.simpmusic.viewModel.base.BaseViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +48,7 @@ class AnalyticsViewModel(
     private val artistRepository: ArtistRepository,
     private val albumRepository: AlbumRepository,
     private val dataStoreManager: DataStoreManager,
+    private val database: MusicDatabase,
 ) : BaseViewModel() {
     private val _analyticsUIState: MutableStateFlow<AnalyticsUiState> =
         MutableStateFlow(AnalyticsUiState())
@@ -79,6 +82,17 @@ class AnalyticsViewModel(
         getArtistCount()
         getTotalListenTime()
         getRecentlyRecord()
+        if (MongoLibraryBackup.enabled) {
+            viewModelScope.launch {
+                database.invalidationTracker.createFlow("playback_event", emitInitialState = false).collect {
+                    getScrobblesCount()
+                    getArtistCount()
+                    getTotalListenTime()
+                    getRecentlyRecord()
+                    loadPeriod()
+                }
+            }
+        }
         viewModelScope.launch {
             val saved = dataStoreManager.getString(ANALYTICS_DAY_RANGE_KEY).firstOrNull()
             val dayRange = saved?.let {
@@ -333,25 +347,22 @@ class AnalyticsViewModel(
 
     private fun getRecentlyRecord() {
         viewModelScope.launch {
-            analyticsRepository
-                .getPlaybackEventsByOffset(
+            val records = if (MongoLibraryBackup.enabled) {
+                analyticsRepository.getPlaybackEventsByOffsetAndTimestamp(
                     offset = 0,
                     limit = 5,
-                ).collect { events ->
-                    events
-                        .mapNotNull { event ->
-                            val song = songRepository.getSongById(event.videoId).lastOrNull() ?: return@mapNotNull null
-                            event to song
-                        }.let {
-                            if (it.isNotEmpty()) {
-                                _analyticsUIState.update { state ->
-                                    state.copy(
-                                        recentlyRecord = LocalResource.Success(it),
-                                    )
-                                }
-                            }
-                        }
+                    cutoffTimestamp = LocalDateTime(1970, 1, 1, 0, 0),
+                )
+            } else {
+                analyticsRepository.getPlaybackEventsByOffset(offset = 0, limit = 5)
+            }
+            records.collect { events ->
+                val songs = events.mapNotNull { event ->
+                    val song = songRepository.getSongById(event.videoId).lastOrNull() ?: return@mapNotNull null
+                    event to song
                 }
+                _analyticsUIState.update { it.copy(recentlyRecord = LocalResource.Success(songs)) }
+            }
         }
     }
 

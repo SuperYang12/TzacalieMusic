@@ -31,6 +31,17 @@ while the app is open. The server verifies the private API token and keeps
 each installation's snapshot independently. An authenticated GET to
 `/v1/library/{device}` retrieves that installation's latest snapshot as JSON.
 
+The clients also exchange library changes through the authenticated
+`POST /v2/library` endpoint. Each installation remembers its last applied
+state in Room and DataStore, so edits made offline can be submitted after
+reconnection. Android and desktop pull and apply changes while open, on the
+same timer as the device backups. The shared library uses the app's sync
+IDs for plays and local playlists. Field edits from different devices can
+merge, and concurrent playlist additions are kept. For the same field,
+the last change received by the service wins after the initial merge.
+The first exchange combines existing data without issuing deletion requests.
+The shared rows exclude sign-ins, download state and audio files.
+
 On the VPS, retain the repository layout and put `MONGODB_URI`,
 `MONGODB_DATABASE` and `MONGO_SYNC_TOKEN` in the root `.env`. Start the service
 bound to loopback and route HTTPS to it using the VPS reverse proxy. The

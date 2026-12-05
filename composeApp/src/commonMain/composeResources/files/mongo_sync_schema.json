@@ -45,5 +45,19 @@
     "use_ai_translation",
     "use_translation_language",
     "youtube_subtitle_language"
-  ]
+  ],
+  "shared": {
+    "song": {"key": ["videoId"], "columns": ["videoId", "albumId", "albumName", "artistId", "artistName", "duration", "durationSeconds", "isAvailable", "isExplicit", "likeStatus", "thumbnails", "title", "videoType", "category", "resultType", "liked", "favoriteAt", "inLibrary"], "defaults": {"totalPlayTime": 0, "downloadState": 0}},
+    "artist": {"key": ["channelId"], "columns": ["channelId", "name", "thumbnails", "followed", "followedAt", "inLibrary", "nameLogoUrl", "nameLogoColor"]},
+    "album": {"key": ["browseId"], "columns": ["browseId", "artistId", "artistName", "audioPlaylistId", "description", "duration", "durationSeconds", "thumbnails", "title", "trackCount", "tracks", "type", "year", "liked", "inLibrary", "favoriteAt"], "defaults": {"downloadState": 0}},
+    "playlist": {"key": ["id"], "columns": ["id", "author", "description", "duration", "durationSeconds", "privacy", "thumbnails", "title", "trackCount", "tracks", "year", "liked", "inLibrary", "favoriteAt"], "defaults": {"downloadState": 0}},
+    "podcast_table": {"key": ["podcastId"], "columns": ["podcastId", "title", "authorId", "authorName", "authorThumbnail", "description", "thumbnail", "isFavorite", "inLibrary", "favoriteTime", "listEpisodes"]},
+    "podcast_episode_table": {"key": ["videoId"], "columns": ["videoId", "podcastId", "title", "authorName", "authorId", "description", "createdDay", "durationString", "thumbnail"]},
+    "search_history": {"key": ["query"], "columns": ["query"]},
+    "lyrics": {"key": ["videoId"], "columns": ["videoId", "error", "lines", "syncType"]},
+    "translated_lyrics": {"key": ["videoId"], "columns": ["videoId", "language", "error", "lines", "syncType"]},
+    "deleted_lyrics": {"key": ["videoId", "provider", "lyricsId"], "columns": ["videoId", "provider", "lyricsId"]},
+    "local_playlist": {"key": ["syncId"], "columns": ["syncId", "title", "inLibrary", "youtubePlaylistId", "youtube_sync_state"], "defaults": {"downloadState": 0}},
+    "playback_event": {"key": ["syncId"], "columns": ["syncId", "timestamp", "videoId", "albumBrowseId", "durationSecond", "listenedSecond"]}
+  }
 }
