@@ -16,26 +16,11 @@ import zipfile
 
 from dotenv import dotenv_values
 from preferences import portable_settings
+from schema import LIBRARY_COLUMNS
 
 
 DATABASE_FILE = "Music Database"
 PREFERENCES_FILE = "settings.preferences_pb"
-LIBRARY_COLUMNS = {
-    "album": "browseId artistId artistName title tracks liked inLibrary favoriteAt downloadedAt downloadState",
-    "artist": "channelId name followed followedAt inLibrary",
-    "deleted_lyrics": "videoId provider lyricsId",
-    "event_artist": "eventId channelId timestamp",
-    "local_playlist": "id title inLibrary downloadedAt downloadState youtubePlaylistId youtube_sync_state tracks syncId",
-    "lyrics": "videoId error lines syncType",
-    "pair_song_local_playlist": "id playlistId songId position inPlaylist",
-    "playback_event": "eventId timestamp videoId albumBrowseId durationSecond listenedSecond syncId deviceId",
-    "playlist": "id author description duration durationSeconds privacy title trackCount tracks year liked inLibrary favoriteAt downloadedAt downloadState",
-    "podcast_episode_table": "videoId podcastId title authorName authorId description createdDay durationString",
-    "podcast_table": "podcastId title authorName authorId description isFavorite inLibrary favoriteTime listEpisodes",
-    "search_history": "query",
-    "song": "videoId albumId albumName artistId artistName title duration durationSeconds liked likeStatus totalPlayTime inLibrary favoriteAt downloadedAt downloadState",
-    "translated_lyrics": "videoId language error lines syncType",
-}
 
 
 def desktop_snapshot(profile, destination):
@@ -82,7 +67,7 @@ def inventory(database):
 
 def selected_rows(database, table, allowed):
     available = {row[1] for row in database.execute("SELECT * FROM pragma_table_info(?)", (table,))}
-    columns = [quoted(column) for column in allowed.split() if column in available]
+    columns = [quoted(column) for column in allowed if column in available]
     if not columns:
         return
     selection = ", ".join(columns)

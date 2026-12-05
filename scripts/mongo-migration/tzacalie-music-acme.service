@@ -1,0 +1,6 @@
+[Unit]
+Description=Renew the Tzacalie Music HTTPS IP certificate
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tzacalie-music-sync/.acme/bin/certbot renew --non-interactive --config-dir /etc/tzacalie-acme --work-dir /var/lib/tzacalie-acme --logs-dir /var/log/tzacalie-acme --deploy-hook "/usr/bin/systemctl reload nginx"

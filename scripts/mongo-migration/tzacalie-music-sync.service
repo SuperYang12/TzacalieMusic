@@ -1,0 +1,21 @@
+[Unit]
+Description=Tzacalie Music MongoDB backup API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/tzacalie-music-sync
+EnvironmentFile=/etc/tzacalie-music-sync.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/tzacalie-music-sync/.venv/bin/python -m uvicorn --app-dir scripts/mongo-migration sync_service:app --host 127.0.0.1 --port 8012 --limit-concurrency 8
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -159,6 +159,8 @@ kotlin {
 
             // DataStore
             implementation(libs.datastore.preferences)
+            implementation(libs.room.runtime)
+            implementation(libs.okio)
 
             // Lottie
 
@@ -846,6 +848,23 @@ buildkonfig {
                 .toInt()
         buildConfigField(STRING, "versionName", versionName)
         buildConfigField(INT, "versionCode", "$versionCode")
+        val syncConfig = providers.fileContents(rootProject.layout.projectDirectory.file(".env"))
+            .asText.orElse("").get().lineSequence()
+            .map { it.trim().split('=', limit = 2) }
+            .filter { it.size == 2 && it[0] in setOf("MONGO_SYNC_URL", "MONGO_SYNC_TOKEN") }
+            .associate { it[0] to it[1].trim().trim('"', '\'') }
+        val syncUrl = providers.environmentVariable("MONGO_SYNC_URL").orNull ?: syncConfig["MONGO_SYNC_URL"].orEmpty()
+        val syncToken = providers.environmentVariable("MONGO_SYNC_TOKEN").orNull ?: syncConfig["MONGO_SYNC_TOKEN"].orEmpty()
+        if (syncUrl.isNotEmpty()) {
+            require(syncUrl.matches(Regex("https://[a-zA-Z0-9._:/-]+"))) {
+                "MONGO_SYNC_URL must be an HTTPS address without query or user info."
+            }
+            require(syncToken.matches(Regex("[a-zA-Z0-9_-]{32,128}"))) {
+                "Set a valid MONGO_SYNC_TOKEN when MONGO_SYNC_URL is set."
+            }
+        }
+        buildConfigField(STRING, "mongoSyncUrl", syncUrl)
+        buildConfigField(STRING, "mongoSyncToken", if (syncUrl.isEmpty()) "" else syncToken)
 
         if (isFullBuild) {
             try {
