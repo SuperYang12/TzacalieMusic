@@ -14,9 +14,10 @@ The desktop import uses the SQLite backup API so it captures committed writes
 from the WAL. The Android import reads the database entry in an existing
 SimpMusic backup ZIP. Both validate SQLite integrity before opening MongoDB.
 
-The importer uploads selected library and listening data. It leaves local
-preferences, account credentials, download files and the original profile in
-place. The dry run prints the local table inventory. MongoDB stores imported
+The importer uploads selected library and listening data, plus portable
+preferences in `migration_preferences`. It leaves account credentials,
+device-specific settings, download files and the original profile in place.
+The dry run prints the local table inventory and preference count. MongoDB stores imported
 rows in `migration_<table>` collections. Use the snapshot ID from
 `migration_snapshots` as the filter on the `snapshot` field. The manifest appears
 after row counts have been verified. Repeating an unchanged import from the same

@@ -15,9 +15,11 @@ import tempfile
 import zipfile
 
 from dotenv import dotenv_values
+from preferences import portable_settings
 
 
 DATABASE_FILE = "Music Database"
+PREFERENCES_FILE = "settings.preferences_pb"
 LIBRARY_COLUMNS = {
     "album": "browseId artistId artistName title tracks liked inLibrary favoriteAt downloadedAt downloadState",
     "artist": "channelId name followed followedAt inLibrary",
@@ -51,6 +53,9 @@ def extract_database(archive, target):
             raise ValueError("The ZIP must contain one SimpMusic Room database.")
         with backup.open(DATABASE_FILE) as source, target.open("xb") as destination:
             shutil.copyfileobj(source, destination)
+        if PREFERENCES_FILE in backup.namelist():
+            return portable_settings(backup.read(PREFERENCES_FILE))
+    return {}
 
 
 def quoted(identifier):
@@ -140,6 +145,23 @@ def upload(mongo, database, schema_version, counts, source):
             print(f"{table}: {count}")
 
 
+def upload_settings(mongo, source, settings):
+    if not settings:
+        return
+    fingerprint = hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+    snapshot = f"{source}:{fingerprint}"
+    preferences = mongo["migration_preferences"]
+    preferences.update_one(
+        {"_id": snapshot},
+        {"$setOnInsert": {"source": source, "importedAt": datetime.now(timezone.utc), "data": settings}},
+        upsert=True,
+    )
+    saved = preferences.find_one({"_id": snapshot}, {"data": 1})
+    if saved is None or saved["data"] != settings:
+        raise ValueError("Imported preferences did not match.")
+    print(f"Verified listening preferences: {len(settings)}")
+
+
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", type=Path, default=Path(__file__).resolve().parents[2] / ".env")
@@ -156,15 +178,19 @@ def main():
     with tempfile.TemporaryDirectory(prefix="simpmusic-migration-") as directory:
         snapshot = Path(directory) / "import.sqlite"
         if args.platform == "desktop":
-            desktop_snapshot(args.source.resolve(), snapshot)
+            profile = args.source.resolve()
+            desktop_snapshot(profile, snapshot)
+            preferences = profile / PREFERENCES_FILE
+            settings = portable_settings(preferences.read_bytes()) if preferences.is_file() else {}
         else:
-            extract_database(args.source.resolve(), snapshot)
+            settings = extract_database(args.source.resolve(), snapshot)
         with closing(sqlite3.connect(snapshot.as_uri() + "?mode=ro", uri=True)) as database:
             schema_version, counts = inventory(database)
             print(f"SQLite schema {schema_version}, {len(counts)} application tables")
             if args.dry_run:
                 for table, count in counts.items():
                     print(f"{table}: {count}")
+                print(f"Portable listening preferences: {len(settings)}")
                 return
 
             config = {**dotenv_values(args.env, interpolate=False), **os.environ}
@@ -177,6 +203,7 @@ def main():
 
             with MongoClient(config["MONGODB_URI"], serverSelectionTimeoutMS=10000, w="majority") as client:
                 upload(client[name], database, schema_version, counts, args.platform)
+                upload_settings(client[name], args.platform, settings)
 
 
 if __name__ == "__main__":
